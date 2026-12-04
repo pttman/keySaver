@@ -1,0 +1,39 @@
+{
+  "name": "keysaver",
+  "productName": "keySaver",
+  "description": "本地加密的 API Key 管理工具",
+  "main": "desktop/main.cjs",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1",
+    "build": "vite build",
+    "preview": "vite preview --host 127.0.0.1",
+    "test": "node --test tests/vault.test.js tests/model.test.js tests/legacy.test.js tests/desktop-store.test.js",
+    "test:e2e": "playwright test",
+    "desktop": "npm run build && electron .",
+    "start": "npm run desktop",
+    "dist": "npm run build && electron-builder --win portable --config.electronDist=node_modules/electron/dist",
+    "test:desktop": "npm run build && node scripts/test-desktop.cjs"
+  },
+  "dependencies": {
+    "lucide-react": "^0.468.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.58.0",
+    "@vitejs/plugin-react": "^4.7.0",
+    "electron": "^33.4.11",
+    "electron-builder": "^25.1.8",
+    "vite": "^6.4.0"
+  },
+  "build": {
+    "appId": "com.funnysoft.keysaver",
+    "productName": "keySaver",
+    "directories": { "output": "release" },
+    "files": ["dist/**/*", "desktop/**/*", "package.json"],
+    "win": { "target": "portable", "icon": "desktop/icon.ico", "artifactName": "keySaver-dark.exe" }
+  }
+}

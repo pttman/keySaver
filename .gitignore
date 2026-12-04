@@ -1,0 +1,16 @@
+node_modules/
+.npm-cache/
+dist/
+test-results/
+playwright-report/
+*.local
+*.keysaver.json
+release/
+.integration-backup*/
+.env
+.env.*
+!.env.example
+*.keysaver
+vault.json
+vault.json.*
+*.bak
