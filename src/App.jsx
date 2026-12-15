@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { KeyRound, Search, Plus, Clock3, Trash2, Settings2, CircleHelp, ChevronDown, ArrowUpRight, ArrowDownToLine, ArrowUpFromLine, ShieldCheck, LockKeyhole, X, Copy, Check, Eye, EyeOff, MoreHorizontal, Pencil, RotateCcw, FolderKey, CheckCircle2, ExternalLink, LayoutGrid, Waves, Pause } from 'lucide-react';
+import { KeyRound, Search, Plus, Clock3, Trash2, Settings2, CircleHelp, ChevronDown, ArrowUpRight, ArrowDownToLine, ArrowUpFromLine, ShieldCheck, LockKeyhole, X, Copy, Check, Eye, EyeOff, MoreHorizontal, Pencil, RotateCcw, FolderKey, CheckCircle2, ExternalLink, LayoutGrid, Waves, Pause, List, Layers, ArrowDownWideNarrow, SlidersHorizontal, EllipsisVertical } from 'lucide-react';
 import { STORAGE_KEY, createVault, unlockVault, sealVault, validateEnvelope, expiryState } from './vault';
 import { normalizePayload, selectGroups } from './model';
 import { DEMO_PAYLOAD, PROVIDERS } from './data';
@@ -8,8 +8,10 @@ import { desktop, vaultStorage } from './storage';
 import { mergePayloads } from './legacy';
 import './theme.css';
 import './fresh.css';
+import { Wave, VaultMark } from './VaultArt';
 
-const NAV = [['all', LayoutGrid, '全部配置'], ['recent', Clock3, '最近使用'], ['trash', Trash2, '回收站']];
+const DEMO_PREFIX = { github: 'ghp_', gemini: 'AIza', anthropic: 'sk-ant-', openai: 'sk-', supabase: 'eyJ' };
+const NAV = [['all', Layers, '全部配置'], ['recent', Clock3, '最近使用'], ['trash', Trash2, '回收站']];
 const getInitialVault = () => {
   try { const raw = vaultStorage.getItem(STORAGE_KEY); return { envelope: raw ? validateEnvelope(JSON.parse(raw)) : null, error: '' }; }
   catch { return { envelope: null, error: '本地数据无法读取，请从加密备份恢复。原始数据已保留。' }; }
@@ -42,6 +44,13 @@ export default function App() {
   const [pending, setPending] = useState(null);
   const [ack, setAck] = useState(false);
   const [motion, setMotion] = useState(() => { try { return localStorage.getItem('keysaver.motion') !== 'off'; } catch { return true; } });
+  const [listView, setListView] = useState(() => {
+    try { return localStorage.getItem('keysaver.view') === 'list'; } catch { return false; }
+  });
+  const changeView = list => {
+    setListView(list);
+    try { localStorage.setItem('keysaver.view', list ? 'list' : 'grid'); } catch {}
+  };
   const [pageHidden, setPageHidden] = useState(document.hidden);
   const searchRef = useRef(null);
   const fileRef = useRef(null);
@@ -49,7 +58,6 @@ export default function App() {
   const demo = !envelope && !storageError;
   const locked = !!envelope && !cryptoKey;
   const { groups = [], entries = [] } = demo ? DEMO_PAYLOAD : payload || {};
-  const activeGroups = groups.filter(g => g.status !== 'deleted');
 
   const openModal = name => { setError(''); setPassword(''); setConfirmation(''); setNewPassword(''); setAck(false); setModal(name); setMenu(null); };
   const closeModal = () => { if (busy) return; setModal(null); setEditing(null); setSelectedGroup(null); setImported(null); setError(''); setPassword(''); setConfirmation(''); setNewPassword(''); setPending(null); };
@@ -68,11 +76,11 @@ export default function App() {
   useEffect(() => { if (!revealed) return; const timer = setTimeout(() => setRevealed(null), 15000); return () => clearTimeout(timer); }, [revealed]);
   useEffect(() => { if (!copied) return; const timer = setTimeout(() => setCopied(null), 2000); return () => clearTimeout(timer); }, [copied]);
   useEffect(() => {
-    const keys = e => { if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); searchRef.current?.focus(); } if (e.key === 'Escape') { setMenu(null); } };
+    const keys = e => { if (!modal && (e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); searchRef.current?.focus(); } if (e.key === 'Escape') { setMenu(null); } };
     const click = () => setMenu(null);
     window.addEventListener('keydown', keys); window.addEventListener('click', click);
     return () => { window.removeEventListener('keydown', keys); window.removeEventListener('click', click); };
-  }, []);
+  }, [modal]);
   useEffect(() => {
     const changed = e => { if (e.key !== STORAGE_KEY) return; lock(); const next = getInitialVault(); setEnvelope(next.envelope); setStorageError(next.error); setToast('保险库已在其他页面更新，请重新解锁'); };
     window.addEventListener('storage', changed); return () => window.removeEventListener('storage', changed);
@@ -192,17 +200,17 @@ export default function App() {
   };
   const visible = useMemo(() => selectGroups(groups, entries, { nav, query, environment, sort, includeArchived: true }), [groups, entries, nav, query, environment, sort]);
   const visibleCount = visible.reduce((sum, g) => sum + g.keys.length, 0);
-  const title = ({ all: '全部配置', recent: '最近使用', trash: '回收站' })[nav];
+  const title = ({ all: '密钥保险库', recent: '最近使用', trash: '回收站' })[nav];
 
   const toggleMenu = (event, id) => { event.stopPropagation(); setMenu(menu === id ? null : id); };
   const groupMenu = group => <div className="dropdown-menu" onClick={e => e.stopPropagation()}>{group.status === 'deleted' ? <><button onClick={() => changeGroup(group, { status: 'active' }, '配置已恢复')}><RotateCcw size={14}/>恢复配置</button><button className="danger" onClick={() => { setEditing(group); openModal('delete-group'); }}><Trash2 size={14}/>永久删除配置</button></> : <><button onClick={() => editGroup(group)}><Pencil size={14}/>编辑配置</button><div className="menu-divider"/><button className="danger" onClick={() => changeGroup(group, { status: 'deleted' }, '配置已移至回收站')}><Trash2 size={14}/>删除配置</button></>}</div>;
   const keyMenu = (entry, group) => <div className="dropdown-menu" onClick={e => e.stopPropagation()}>{entry.status === 'deleted' || group.status === 'deleted' ? <>{group.status !== 'deleted' && <button onClick={() => changeEntry(entry, { status: 'active' }, '密钥已恢复')}><RotateCcw size={14}/>恢复密钥</button>}<button className="danger" onClick={() => { setEditing(entry); openModal('delete-key'); }}><Trash2 size={14}/>永久删除密钥</button></> : <><button onClick={() => editKey(entry)}><Pencil size={14}/>编辑密钥</button>{entry.url && /^https?:\/\//i.test(entry.url) && <a href={entry.url} target="_blank" rel="noreferrer"><ExternalLink size={14}/>管理后台</a>}<div className="menu-divider"/><button className="danger" onClick={() => changeEntry(entry, { status: 'deleted' }, '密钥已移至回收站')}><Trash2 size={14}/>删除密钥</button></>}</div>;
 
   return <div className={`app-shell ${desktop ? 'desktop-app' : ''}`}>
-    <div className={`ambient-background ${!motion || pageHidden ? 'is-paused' : ''}`} aria-hidden="true"><span className="ambient-orb orb-mint"/><span className="ambient-orb orb-sky"/><span className="ambient-orb orb-lilac"/></div>
     <input className="hidden-input" ref={fileRef} type="file" accept=".json,.keysaver" aria-label="导入加密备份" onChange={importFile}/>
       <header className="topbar">
-        <nav className="main-nav" aria-label="主要导航">{NAV.map(([id, Icon, label]) => <button className={`nav-item ${nav === id ? 'active' : ''}`} aria-current={nav === id ? 'page' : undefined} disabled={locked || !!storageError} key={id} onClick={() => setPage(id)}><Icon size={16}/><span>{label}</span>{id === 'all' && !locked && !storageError && <span className="nav-count">{activeGroups.length}</span>}</button>)}</nav>
+        <div className="wordmark"><VaultMark/><span>keySaver</span></div>
+        <nav className="main-nav" aria-label="主要导航">{NAV.map(([id, Icon, label]) => <button className={`nav-item ${nav === id ? 'active' : ''}`} aria-current={nav === id ? 'page' : undefined} disabled={locked || !!storageError} key={id} onClick={() => setPage(id)}><Icon size={16}/><span>{label}</span></button>)}</nav>
         <div className="topbar-actions">
           <IconButton label="导入备份" onClick={chooseBackup}><ArrowUpFromLine size={17}/></IconButton>
           <IconButton label="导出备份" onClick={exportBackup} disabled={locked || !!storageError}><ArrowDownToLine size={17}/></IconButton>
@@ -214,21 +222,86 @@ export default function App() {
         </div>
       </header>
     <div className="main-shell">
+      <Wave paused={!motion || pageHidden}/>
       {locked || storageError ? <main className="locked-main"><span className="locked-icon"><LockKeyhole size={29}/></span><h1>{storageError ? '保险库需要恢复' : '解锁保险库'}</h1>{storageError ? <p>{storageError}</p> : <form className="unlock-form" onSubmit={authenticate}><label className="sr-only" htmlFor="unlock-password">主密码</label><input id="unlock-password" required type="password" autoComplete="current-password" value={password} onChange={e => setPassword(e.target.value)} placeholder="输入主密码" autoFocus/>{error && <p className="error-message" role="alert">{error}</p>}<button className="button primary" disabled={busy}>{busy ? '解锁中…' : '解锁保险库'}</button></form>}<button className="text-button" onClick={chooseBackup}>从加密备份恢复<ArrowUpRight size={13}/></button></main> : <main className="content">
-        <div className="toolbar"><div className="search-field"><Search size={17}/><input ref={searchRef} aria-label="搜索配置和密钥" value={query} onChange={e => setQuery(e.target.value)} placeholder="搜索配置、密钥…"/>{query ? <IconButton label="清除搜索" onClick={() => setQuery('')}><X size={14}/></IconButton> : <kbd>Ctrl K</kbd>}</div><div className="filter-controls"><div className="select-field"><select aria-label="使用环境筛选" value={environment} onChange={e => setEnvironment(e.target.value)}>{['全部环境', '开发环境', '生产环境', '测试环境'].map(e => <option key={e}>{e}</option>)}</select><ChevronDown size={12}/></div><div className="select-field sort-select"><select aria-label="配置排序" value={sort} onChange={e => setSort(e.target.value)}><option value="created">最近添加</option><option value="name">名称排序</option><option value="used">最近使用</option></select><ChevronDown size={12}/></div></div><button className="button primary new-config" onClick={newGroup}><Plus size={17}/>新建配置</button></div>
-        <div className="collection-meta"><h1 className="sr-only">{title}</h1><span>{visible.length} 个配置<span className="meta-dot">·</span>{visibleCount} 把密钥</span>{demo && <span className="demo-label"><span/>演示空间</span>}</div>
-        {visible.length ? <section className="config-grid" aria-label="配置板块">{visible.map(group => <article className={`config-card tone-${group.provider}`} key={group.id} aria-label={`${group.name} 配置`}>
+        <header className="collection-meta">
+          <div className="collection-title">
+            <h1>{title}</h1>
+            {demo ? <span className="demo-label">演示空间</span>
+              : <button className="security-label" onClick={() => openModal('security')}><ShieldCheck size={14}/>本地加密</button>}
+          </div>
+          <div className="totals"><Layers size={15}/><span>{visible.length} 个配置</span><i/><KeyRound size={15}/><span>{visibleCount} 把密钥</span></div>
+        </header>
+        <div className="toolbar">
+          <div className="search-field">
+            <Search size={18}/>
+            <input ref={searchRef} aria-label="搜索配置和密钥" value={query} onChange={e => setQuery(e.target.value)} placeholder="搜索配置、密钥或标签…"/>
+            {query ? <IconButton label="清除搜索" onClick={() => { setQuery(''); searchRef.current?.focus(); }}><X size={15}/></IconButton> : <kbd>Ctrl K</kbd>}
+          </div>
+          <div className="select-field">
+            <SlidersHorizontal size={16}/>
+            <select aria-label="使用环境筛选" value={environment} onChange={e => setEnvironment(e.target.value)}>
+              {['全部环境', '开发环境', '生产环境', '测试环境'].map(e => <option key={e}>{e}</option>)}
+            </select>
+            <ChevronDown size={14}/>
+          </div>
+          <div className="select-field sort-select">
+            <ArrowDownWideNarrow size={17}/>
+            <select aria-label="配置排序" value={sort} onChange={e => setSort(e.target.value)}>
+              <option value="created">最近添加</option><option value="name">名称排序</option><option value="used">最近使用</option>
+            </select>
+            <ChevronDown size={14}/>
+          </div>
+          <div className="view-switch" role="group" aria-label="显示方式">
+            <IconButton label="卡片视图" aria-pressed={!listView} onClick={() => changeView(false)}><LayoutGrid size={17}/></IconButton>
+            <IconButton label="列表视图" aria-pressed={listView} onClick={() => changeView(true)}><List size={19}/></IconButton>
+          </div>
+          <button className="button primary new-config" onClick={newGroup}><Plus size={18}/>新建配置</button>
+        </div>
+        {visible.length ? <section className={listView ? "config-grid list-view" : "config-grid"} aria-label="配置板块">{visible.map(group => <article className={`config-card tone-${group.provider}`} key={group.id} aria-label={`${group.name} 配置`}>
           <header className="config-header">
-            <div className="config-identity"><ProviderIcon provider={group.provider}/><span className="group-key-count">{group.keys.length} 把密钥</span></div>
-            <div className="config-title"><h2>{group.name}</h2><p title={group.baseUrl}>{group.baseUrl ? group.baseUrl.replace(/^https?:\/\//, '').replace(/\/$/, '') : PROVIDERS.find(p => p.id === group.provider)?.name || '自定义服务'}</p></div>
-            <div className="config-controls">{group.status === 'deleted' ? <button className="card-add" onClick={() => changeGroup(group, { status: 'active' }, '配置已恢复')}><RotateCcw size={14}/>恢复配置</button> : nav !== 'trash' && <button className="card-add" aria-label={`添加密钥到 ${group.name}`} onClick={() => addKey(group)}><Plus size={15}/>添加密钥</button>}<div className="menu-wrap"><IconButton label={`配置操作 ${group.name}`} onClick={e => toggleMenu(e, `group-${group.id}`)} aria-expanded={menu === `group-${group.id}`}><MoreHorizontal size={18}/></IconButton>{menu === `group-${group.id}` && groupMenu(group)}</div></div>
+            <ProviderIcon provider={group.provider}/>
+            <div className="config-title"><h2 title={group.name}>{group.name}</h2><p title={group.baseUrl}>{group.baseUrl ? group.baseUrl.replace(/^https?:\/\//, '').replace(/\/$/, '') : PROVIDERS.find(p => p.id === group.provider)?.name || '自定义服务'}</p></div>
+            <div className="menu-wrap"><IconButton label={`配置操作 ${group.name}`} onClick={e => toggleMenu(e, `group-${group.id}`)} aria-expanded={menu === `group-${group.id}`}><MoreHorizontal size={18}/></IconButton>{menu === `group-${group.id}` && groupMenu(group)}</div>
           </header>
-          <div className="config-body">{group.keys.length ? group.keys.map(entry => <div className="key-row" key={entry.id}>
-            <div className="key-label"><h3 title={entry.name}>{entry.name}</h3><span className={`environment-label ${entry.environment === '生产环境' ? 'production' : entry.environment === '测试环境' ? 'testing' : ''}`}>{entry.environment.replace('环境', '')}{expiryState(entry) !== 'normal' && <span className="expiry-label">{expiryState(entry) === 'expired' ? '已过期' : '即将到期'}</span>}</span></div>
-            <div className="secret-field"><span className={`secret-text ${revealed === entry.id ? 'visible' : ''}`}>{revealed === entry.id ? entry.secret : <><span className="secret-prefix">{demo ? 'sk' : entry.secret.length > 12 ? entry.secret.slice(0, 3) : 'key'}</span><span className="secret-dots">••••••••</span></>}</span><IconButton label={`${revealed === entry.id ? '隐藏' : '显示'} ${entry.name} 密钥`} onClick={() => setRevealed(revealed === entry.id ? null : entry.id)}>{revealed === entry.id ? <EyeOff size={15}/> : <Eye size={15}/>}</IconButton></div>
-            <div className="key-actions"><button type="button" className={`copy-button ${copied === entry.id ? 'copied' : ''}`} aria-label={`复制 ${entry.name} 密钥`} disabled={busy} onClick={() => copy(entry)}>{copied === entry.id ? <Check size={14}/> : <Copy size={14}/>}<span>{copied === entry.id ? '已复制' : '复制'}</span></button><div className="menu-wrap"><IconButton label={`密钥操作 ${entry.name}`} onClick={e => toggleMenu(e, `key-${entry.id}`)} aria-expanded={menu === `key-${entry.id}`}><MoreHorizontal size={17}/></IconButton>{menu === `key-${entry.id}` && keyMenu(entry, group)}</div></div>
-          </div>) : <button className="empty-config" disabled={group.status === 'deleted' || nav !== 'all'} onClick={() => addKey(group)}><KeyRound size={23}/><span>暂无密钥</span>{group.status !== 'deleted' && nav === 'all' && <span className="empty-config-add">添加第一把<Plus size={13}/></span>}</button>}</div>
-        </article>)}</section> : <div className="empty-state"><FolderKey size={33} strokeWidth={1.3}/><h2>{query || environment !== '全部环境' ? '没有匹配的配置或密钥' : nav === 'trash' ? '回收站为空' : nav === 'recent' ? '暂无使用记录' : '暂无配置'}</h2>{nav === 'all' && !query && <button className="button secondary" onClick={newGroup}><Plus size={15}/>创建第一个配置</button>}</div>}
+          <div className="config-body">{group.keys.length ? group.keys.map(entry => {
+            const expiry = expiryState(entry);
+            const isVisible = revealed === entry.id;
+            const isCopied = copied === entry.id;
+            const prefix = demo ? DEMO_PREFIX[entry.provider] : entry.secret.length > 12 ? entry.secret.slice(0, 3) : '';
+            const menuId = `key-${entry.id}`;
+            return <div className="key-row" key={entry.id}>
+              <div className="key-label">
+                <h3 title={entry.name}>{entry.name}</h3>
+                <span className={`environment-label ${entry.environment === '生产环境' ? 'production' : entry.environment === '测试环境' ? 'testing' : ''}`}>
+                  {entry.environment.replace('环境', '')}
+                </span>
+                {expiry !== 'normal' && <span className="expiry-label" title={entry.expiresAt}>{expiry === 'expired' ? '已过期' : '即将到期'}</span>}
+              </div>
+              <div className="secret-field">
+                <span className={`secret-text ${isVisible ? 'visible' : ''}`}>
+                  {isVisible ? entry.secret : <>{prefix}<span className="secret-dots">••••••••••••</span></>}
+                </span>
+              </div>
+              <div className="key-actions">
+                <IconButton label={`${isVisible ? '隐藏' : '显示'} ${entry.name} 密钥`} onClick={() => setRevealed(isVisible ? null : entry.id)}>
+                  {isVisible ? <EyeOff size={17}/> : <Eye size={17}/>}
+                </IconButton>
+                <button type="button" className={`copy-button ${isCopied ? 'copied' : ''}`} title={isCopied ? "已复制" : "复制密钥"} aria-label={`复制 ${entry.name} 密钥`} disabled={busy} onClick={() => copy(entry)}>
+                  {isCopied ? <Check size={14}/> : <Copy size={16}/>}<span>{isCopied ? '已复制' : '复制'}</span>
+                </button>
+                <div className="menu-wrap">
+                  <IconButton label={`密钥操作 ${entry.name}`} onClick={e => toggleMenu(e, menuId)} aria-expanded={menu === menuId}><EllipsisVertical size={16}/></IconButton>
+                  {menu === menuId && keyMenu(entry, group)}
+                </div>
+              </div>
+            </div>;
+          }) : <button className="empty-config" disabled={group.status === 'deleted' || nav !== 'all'} onClick={() => addKey(group)}><KeyRound size={23}/><span>暂无密钥</span>{group.status !== 'deleted' && nav === 'all' && <span className="empty-config-add">添加第一把<Plus size={13}/></span>}</button>}</div>
+          <footer className="config-controls">
+            <span className="group-key-count"><KeyRound size={14}/>{group.keys.length} 把密钥</span>
+            {group.status === 'deleted' ? <button className="card-add" onClick={() => changeGroup(group, { status: 'active' }, '配置已恢复')}><RotateCcw size={14}/>恢复配置</button> : nav !== 'trash' && <button className="card-add" aria-label={`添加密钥到 ${group.name}`} onClick={() => addKey(group)}><Plus size={15}/>添加密钥</button>}
+          </footer>
+        </article>)}</section> : <div className="empty-state"><FolderKey size={33} strokeWidth={1.3}/><h2>{query || environment !== '全部环境' ? '没有匹配的配置或密钥' : nav === 'trash' ? '回收站为空' : nav === 'recent' ? '暂无使用记录' : '暂无配置'}</h2>{query || environment !== '全部环境' ? <button className="button secondary" onClick={() => setPage(nav)}>清除筛选</button> : nav === 'all' && <button className="button secondary" onClick={newGroup}><Plus size={15}/>创建第一个配置</button>}</div>}
       </main>}
     </div>
     {modal === 'group' && <GroupForm group={editing} busy={busy} error={error} onSave={saveGroup} onClose={closeModal}/>}

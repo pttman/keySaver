@@ -29,9 +29,9 @@ function handle(channel, action) {
 function createWindow() {
   win = new BrowserWindow({
     width: 1320, height: 880, minWidth: 780, minHeight: 580,
-    title: 'keySaver', icon: path.join(__dirname, 'icon.ico'), backgroundColor: '#1b1e2b',
+    title: 'keySaver', icon: path.join(__dirname, 'icon.ico'), backgroundColor: '#0e1012',
     titleBarStyle: 'hidden',
-    titleBarOverlay: { color: '#202332', symbolColor: '#c8cce0', height: 68 },
+    titleBarOverlay: { color: '#141619', symbolColor: '#d0d3d7', height: 68 },
     autoHideMenuBar: true, show: false,
     webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true },
   });

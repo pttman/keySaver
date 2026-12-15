@@ -4,7 +4,7 @@
   "description": "本地加密的 API Key 管理工具",
   "main": "desktop/main.cjs",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.1.0",
   "type": "module",
   "scripts": {
     "dev": "vite --host 127.0.0.1",

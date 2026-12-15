@@ -1,14 +1,29 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { X, Eye, EyeOff, Plus, Trash2, ChevronDown, Github, Cloud, KeyRound } from 'lucide-react';
+import { X, Eye, EyeOff, Plus, Trash2, ChevronDown, KeyRound, Waves } from 'lucide-react';
 import { PROVIDERS } from './data';
 
 export function IconButton({ label, children, className = '', ...props }) {
   return <button type="button" className={`icon-button ${className}`} aria-label={label} title={label} {...props}>{children}</button>;
 }
 
+const symbols = {
+  openai: <g fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round">
+    {Array.from({ length: 6 }, (_, i) => <path key={i} transform={`rotate(${60*i} 16 16)`} d="M16 22 10.8 19V9.6a6.9 6.9 0 0 1 13.1-3"/>)}
+  </g>,
+  anthropic: <path d="M1 26 9 6h5.6l8 20h-5l-1.65-4.4h-8.3L6 26Zm8.2-8.5h5.2l-2.6-7Zm8-11.5h5l8.1 20h-5Z" fillRule="evenodd"/>,
+  gemini: <path d="M16 0C17.5 9 23 14.5 32 16 23 17.5 17.5 23 16 32 14.5 23 9 17.5 0 16 9 14.5 14.5 9 16 0"/>,
+  github: <path transform="scale(1.333)" d="M12 .7a11.6 11.6 0 0 0-3.67 22.6c.58.1.79-.25.79-.56v-2.2c-3.24.7-3.92-1.38-3.92-1.38-.53-1.35-1.3-1.7-1.3-1.7-1.05-.72.08-.71.08-.71 1.17.08 1.78 1.2 1.78 1.2 1.04 1.8 2.74 1.27 3.4.98.1-.75.4-1.26.74-1.55-2.58-.3-5.3-1.3-5.3-5.74 0-1.27.46-2.31 1.2-3.12-.12-.3-.52-1.48.12-3.08 0 0 .97-.31 3.2 1.2a11.1 11.1 0 0 1 5.82 0c2.22-1.51 3.2-1.2 3.2-1.2.63 1.6.23 2.78.11 3.08.75.81 1.2 1.85 1.2 3.12 0 4.45-2.72 5.44-5.32 5.73.42.36.8 1.07.8 2.16v3.21c0 .31.2.67.8.56A11.6 11.6 0 0 0 12 .7Z"/>,
+  supabase: <><path d="M16 18H3a1.4 1.4 0 0 1-1-2.3L14 1.4A1.4 1.4 0 0 1 16.5 2Z"/><path opacity=".72" d="M16 14h13a1.4 1.4 0 0 1 1 2.3L18 30.6a1.4 1.4 0 0 1-2.5-.6Z"/></>,
+  cloudflare: <><path d="M1 23v-3h17l-9-1h10l2.4-4A8.4 8.4 0 0 0 5 14.6a3.6 3.6 0 0 0-4 4.2v.5H0V23Z"/><path fill="#ffba51" d="M21 19.5h7l-6.6-.8 1.4-4c5-.5 8.8 3.2 9.2 8.3H20Z"/></>,
+  vercel: <path d="M16 3 31 29H1Z"/>,
+};
+
 export function ProviderIcon({ provider }) {
-  const p = PROVIDERS.find(p => p.id === provider) || PROVIDERS.at(-1);
-  return <span className={`provider-icon provider-${p.id}`}>{p.mark === 'github' ? <Github size={23}/> : p.mark === 'cloud' ? <Cloud size={24} fill="currentColor"/> : p.id === 'custom' ? <KeyRound size={22}/> : <span>{p.mark}</span>}</span>;
+  const id = PROVIDERS.find(p => p.id === provider)?.id || 'custom';
+  return <span className={`provider-icon provider-${id}`} aria-hidden="true">
+    {symbols[id] ? <svg viewBox="0 0 32 32" fill="currentColor">{symbols[id]}</svg>
+      : id === 'deepseek' ? <Waves/> : <KeyRound/>}
+  </span>;
 }
 
 export function Modal({ title, children, onClose, wide = false }) {
