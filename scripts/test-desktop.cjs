@@ -1,13 +1,17 @@
-const { _electron: electron, expect } = require('@playwright/test');
+const { chromium, expect } = require('@playwright/test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
-const os = require('node:os');
 const path = require('node:path');
 const crypto = require('node:crypto');
 
 const root = path.resolve(__dirname, '..');
-const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'keysaver-desktop-'));
-const vaultFile = path.join(directory, 'vault.json');
+fs.mkdirSync(path.join(root, 'test-results'), { recursive: true });
+const directory = fs.mkdtempSync(path.join(root, 'test-results', 'keysaver-desktop-'));
+const { spawn, execFileSync } = require('node:child_process');
+const vaultFile = path.join(directory, 'keysaver', 'vault.json');
+fs.mkdirSync(path.dirname(vaultFile));
+const profile = path.join(directory, 'profile');
+const exe = path.join(root, 'release', 'tauri', 'keySaver.exe');
 const password = 'old123';
 const secret = 'sk-fake-desktop-private-001';
 const salt = crypto.randomBytes(16), iv = crypto.randomBytes(12);
@@ -17,36 +21,25 @@ const records = [{ id: 'legacy-id', name: 'OpenAI 旧版配置', tags: ['原有�
 const data = Buffer.concat([cipher.update(JSON.stringify(records)), cipher.final()]);
 const legacy = JSON.stringify({ app: 'keySaver', version: 1, kdf: 'scrypt', salt: salt.toString('base64'), iv: iv.toString('base64'), tag: cipher.getAuthTag().toString('base64'), data: data.toString('base64') }, null, 2);
 fs.writeFileSync(vaultFile, legacy);
-const legacyBackup = path.join(directory, 'old.keysaver'); fs.writeFileSync(legacyBackup, legacy);
-const backup = path.join(directory, 'export.keysaver');
+
 
 (async () => {
-  let app, originalClipboard;
+  const app = spawn(exe, [], { windowsHide: true, env: {
+    ...process.env, APPDATA: directory, WEBVIEW2_USER_DATA_FOLDER: profile,
+    WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: '--remote-debugging-port=0',
+  }});
+  let browser;
   try {
-    const env = { ...process.env, KEYSAVER_TEST_DATA: directory };
-    delete env.ELECTRON_RUN_AS_NODE;
-    app = await electron.launch({ executablePath: process.env.KEYSAVER_ELECTRON || require('electron'), args: [root], env });
-    const page = await app.firstWindow();
-    const errors = []; page.on('pageerror', error => errors.push(error.message));
-    originalClipboard = await app.evaluate(({ clipboard }) => clipboard.readText());
-    await expect(page.locator('html')).toHaveCSS('color-scheme', 'dark');
-    await expect(page.locator('.desktop-app .topbar')).toHaveCSS('-webkit-app-region', 'drag');
-    await expect(page.getByRole('button', { name: '导入备份', exact: true })).toHaveCSS('-webkit-app-region', 'no-drag');
-    await expect.poll(() => page.evaluate(() => navigator.windowControlsOverlay?.visible)).toBe(true);
-    const titlebar = await page.evaluate(() => {
-      const rect = navigator.windowControlsOverlay.getTitlebarAreaRect();
-      return { width: rect.width, height: rect.height, viewport: innerWidth, contentRight: document.querySelector('.topbar-actions').getBoundingClientRect().right };
-    });
-    assert(titlebar.height > 0 && titlebar.width < titlebar.viewport, 'Native controls must overlay the page');
-    assert(titlebar.contentRight <= titlebar.width, 'Page actions must stay clear of native window buttons');
-    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].maximize());
-    await expect.poll(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].isMaximized())).toBe(true);
-    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].unmaximize());
-    await expect.poll(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].isMaximized())).toBe(false);
-    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].minimize());
-    await expect.poll(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].isMinimized())).toBe(true);
-    await app.evaluate(({ BrowserWindow }) => { const window = BrowserWindow.getAllWindows()[0]; window.restore(); window.focus(); });
-
+    const portFile = path.join(profile, 'EBWebView', 'DevToolsActivePort');
+    await expect.poll(() => fs.existsSync(portFile), { timeout: 15000 }).toBe(true);
+    const port = fs.readFileSync(portFile, 'utf8').split(/\r?\n/)[0];
+    browser = await chromium.connectOverCDP('http://127.0.0.1:' + port);
+    await expect.poll(() => browser.contexts()[0].pages().length).toBeGreaterThan(0);
+    const page = browser.contexts()[0].pages()[0];
+    const errors = [];
+    page.on('pageerror', e => errors.push(e.message));
+    page.setDefaultTimeout(8000);
+    await page.waitForSelector('.desktop-app', { timeout: 6000 });
     await expect(page.getByRole('heading', { name: '解锁保险库', exact: true })).toBeVisible();
     await page.getByLabel('主密码', { exact: true }).fill('wrong');
     await page.getByRole('button', { name: '解锁保险库', exact: true }).click();
@@ -61,31 +54,30 @@ const backup = path.join(directory, 'export.keysaver');
     assert.equal(JSON.parse(encrypted).kdf, 'PBKDF2-SHA256');
     assert(!encrypted.includes(secret));
     assert.equal(await page.evaluate(() => localStorage.getItem('keysaver.vault.v1')), null);
-    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(780, 660));
-    await expect.poll(() => page.evaluate(() => innerWidth)).toBe(780);
-    const compactHeader = await page.evaluate(() => ({
-      navRight: document.querySelector('.main-nav').getBoundingClientRect().right,
-      actionsLeft: document.querySelector('.topbar-actions').getBoundingClientRect().left,
-      actionsRight: document.querySelector('.topbar-actions').getBoundingClientRect().right,
-      nativeStart: navigator.windowControlsOverlay.getTitlebarAreaRect().width,
-      overflow: document.body.scrollWidth > innerWidth,
-    }));
-    assert(compactHeader.navRight <= compactHeader.actionsLeft, 'Navigation must not overlap actions at minimum width');
-    assert(compactHeader.actionsRight <= compactHeader.nativeStart, 'Native controls must remain clear at minimum width');
-    assert(!compactHeader.overflow, 'Minimum desktop window must not overflow');
-    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(1320, 880));
+    // Verify the old one-key record shape as well as modern named-key records.
+    const singleIv = crypto.randomBytes(12);
+    const single = crypto.createCipheriv('aes-256-gcm', key, singleIv);
+    const oldBytes = Buffer.concat([single.update(JSON.stringify([{ key: secret }])), single.final()]);
+    const singleFile = { ...JSON.parse(legacy), iv: singleIv.toString('base64'), tag: single.getAuthTag().toString('base64'), data: oldBytes.toString('base64') };
+    const migrated = await page.evaluate(args => window.__TAURI__.core.invoke('decrypt_legacy', args), { envelope: singleFile, password });
+    assert.deepEqual(migrated, [{ keys: [{ label: '', value: secret }] }]);
+    const initialWidth = await page.evaluate(() => innerWidth);
+    const windowButton = name => page.getByRole('button', { name, exact: true });
+    await windowButton('最大化或还原').click();
+    await expect.poll(() => page.evaluate(() => innerWidth)).not.toBe(initialWidth);
+    await windowButton('最大化或还原').click();
+    await expect.poll(() => page.evaluate(() => innerWidth)).toBe(initialWidth);
+    await page.screenshot({ path: path.join(root, 'test-results', 'keysaver-tauri.png'), scale: 'css' });
     await page.getByRole('button', { name: '新建配置', exact: true }).click();
     await page.getByLabel('配置名称', { exact: true }).fill('新配置');
     await page.getByLabel('密钥名称 1', { exact: true }).fill('新的具名密钥');
     await page.getByLabel('API Key 1', { exact: true }).fill('sk-new-private-003');
     await page.getByRole('button', { name: '创建配置', exact: true }).click();
     await expect(page.locator('.key-row')).toHaveCount(3);
-    await app.evaluate(({ dialog }, file) => { dialog.showSaveDialog = async () => ({ canceled: false, filePath: file }); }, backup);
-    await page.getByRole('button', { name: '导出备份', exact: true }).click();
-    await expect.poll(() => fs.existsSync(backup)).toBe(true);
-    assert(!fs.readFileSync(backup, 'utf8').includes(secret));
-    await app.evaluate(({ dialog }, file) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [file] }); }, legacyBackup);
-    await page.getByRole('button', { name: '导入备份', exact: true }).click();
+    // Feed a legacy backup directly through the file input. No native dialogs in tests.
+    await page.getByLabel('导入加密备份').setInputFiles({
+      name: 'legacy.keysaver', mimeType: 'application/json', buffer: Buffer.from(legacy)
+    });
     await page.getByLabel('备份的主密码', { exact: true }).fill(password);
     await page.getByRole('button', { name: '解锁并合并备份', exact: true }).click();
     await expect(page.getByRole('status')).toContainText('备份已合并');
@@ -93,36 +85,40 @@ const backup = path.join(directory, 'export.keysaver');
     await page.getByRole('button', { name: '配置操作 OpenAI 旧版配置', exact: true }).click();
     await page.getByRole('button', { name: '编辑配置', exact: true }).click();
     await expect(page.getByLabel('配置名称', { exact: true })).toHaveValue('OpenAI 旧版配置');
-    await page.screenshot({ path: path.join(root, 'test-results', 'keysaver-desktop-dialog.png') });
+    await page.screenshot({ path: path.join(root, 'test-results', 'keysaver-tauri-dialog.png'), scale: 'css' });
     await page.getByRole('button', { name: '取消', exact: true }).click();
-    // Exercise the actual native cleanup callback without waiting 30 seconds.
-    await app.evaluate(() => {
-      globalThis.nativeSetTimeout = globalThis.setTimeout;
-      globalThis.setTimeout = (fn, ms, ...args) => globalThis.nativeSetTimeout(fn, ms === 30000 ? 300 : ms, ...args);
-    });
-    await page.getByRole('button', { name: '复制 原有主密钥 密钥', exact: true }).click();
-    assert.equal(await app.evaluate(({ clipboard }) => clipboard.readText()), secret);
-    await expect.poll(() => app.evaluate(({ clipboard }) => clipboard.readText())).toBe('');
-    await page.getByRole('button', { name: '复制 原有主密钥 密钥', exact: true }).click();
-    await app.evaluate(({ clipboard }) => clipboard.writeText('unrelated clipboard value'));
-    await page.waitForTimeout(400);
-    assert.equal(await app.evaluate(({ clipboard }) => clipboard.readText()), 'unrelated clipboard value');
-    await app.evaluate(() => { globalThis.setTimeout = globalThis.nativeSetTimeout; });
+
     await page.reload();
-    await expect(page.getByRole('heading', { name: '解锁保险库', exact: true })).toBeVisible();
     await page.getByLabel('主密码', { exact: true }).fill(password);
-    await page.getByRole('button', { name: '解锁保险库', exact: true }).click();
+    await windowButton('解锁保险库').click();
     await expect(page.locator('.key-row')).toHaveCount(3);
-    await page.getByRole('button', { name: '暂停动态背景', exact: true }).click();
+    await windowButton('暂停动态背景').click();
     await expect(page.locator('.orb-mint')).toHaveCSS('animation-play-state', 'paused');
-    await page.screenshot({ path: path.join(root, 'test-results', 'keysaver-electron.png') });
     assert.deepEqual(errors, []);
-    console.log('Desktop passed: legacy migration, encrypted file persistence, multi-key panels, native backup merge/export, clipboard cleanup, reload, motion control and native controls integrated into the draggable header.');
-  } finally {
-    if (app) {
-      if (originalClipboard !== undefined) await app.evaluate(({ clipboard }, value) => clipboard.writeText(value), originalClipboard).catch(() => {});
-      await app.close();
+    console.log('Tauri migration, window controls, backup merge and reload passed');
+    if (process.env.KEYSAVER_TEST_CLIPBOARD === '1') {
+      const readClipboard = () => execFileSync('powershell.exe', [
+        '-NoProfile', '-Command', '[Console]::Write((Get-Clipboard -Raw))'
+      ], { windowsHide: true, encoding: 'utf8' });
+      const copy = async () => {
+        await windowButton('复制 原有主密钥 密钥').click();
+        await expect(page.getByRole('status')).toContainText('已复制');
+      };
+      await copy();
+      await expect.poll(() => readClipboard() === secret).toBe(true);
+      await expect.poll(() => readClipboard() === '', { timeout: 36000, intervals: [29000, 1000] }).toBe(true);
+      console.log('Clipboard timeout verified');
+      await copy();
+      await expect.poll(() => readClipboard() === secret, { timeout: 10000 }).toBe(true);
+      await windowButton('关闭窗口').click();
+      await expect.poll(() => app.exitCode).toBe(0);
+      assert(readClipboard() === '');
+      console.log('Windows clipboard timeout and cleanup on exit passed');
     }
-    fs.rmSync(directory, { recursive: true, force: true });
+  } finally {
+    await browser?.close().catch(() => {});
+    if (app.exitCode === null) app.kill();
+    await new Promise(r => setTimeout(r, 600));
+    fs.rmSync(directory, { recursive: true, force: true, maxRetries: 5 });
   }
 })().catch(error => { console.error(error); process.exitCode = 1; });

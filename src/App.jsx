@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { KeyRound, Search, Plus, Clock3, Trash2, Settings2, CircleHelp, ChevronDown, ArrowUpRight, ArrowDownToLine, ArrowUpFromLine, ShieldCheck, LockKeyhole, X, Copy, Check, Eye, EyeOff, MoreHorizontal, Pencil, RotateCcw, FolderKey, CheckCircle2, ExternalLink, LayoutGrid, Waves, Pause, List, Layers, ArrowDownWideNarrow, SlidersHorizontal, EllipsisVertical } from 'lucide-react';
+import { KeyRound, Search, Plus, Clock3, Trash2, Settings2, CircleHelp, ChevronDown, ArrowUpRight, ArrowDownToLine, ArrowUpFromLine, ShieldCheck, LockKeyhole, X, Copy, Check, Eye, EyeOff, MoreHorizontal, Pencil, RotateCcw, FolderKey, CheckCircle2, ExternalLink, LayoutGrid, Waves, Pause, List, Layers, ArrowDownWideNarrow, SlidersHorizontal, EllipsisVertical, Minus, Square } from 'lucide-react';
 import { STORAGE_KEY, createVault, unlockVault, sealVault, validateEnvelope, expiryState } from './vault';
 import { normalizePayload, selectGroups } from './model';
 import { DEMO_PAYLOAD, PROVIDERS } from './data';
@@ -208,7 +208,7 @@ export default function App() {
 
   return <div className={`app-shell ${desktop ? 'desktop-app' : ''}`}>
     <input className="hidden-input" ref={fileRef} type="file" accept=".json,.keysaver" aria-label="导入加密备份" onChange={importFile}/>
-      <header className="topbar">
+      <header className="topbar" data-tauri-drag-region="deep">
         <div className="wordmark"><VaultMark/><span>keySaver</span></div>
         <nav className="main-nav" aria-label="主要导航">{NAV.map(([id, Icon, label]) => <button className={`nav-item ${nav === id ? 'active' : ''}`} aria-current={nav === id ? 'page' : undefined} disabled={locked || !!storageError} key={id} onClick={() => setPage(id)}><Icon size={16}/><span>{label}</span></button>)}</nav>
         <div className="topbar-actions">
@@ -220,6 +220,11 @@ export default function App() {
           <IconButton label="设置" disabled={locked || !!storageError} onClick={() => requireVault(() => openModal('settings'))}><Settings2 size={17}/></IconButton>
           {demo ? <button className="demo-setup" aria-label="创建我的保险库" onClick={() => openModal('setup')}><LockKeyhole size={15}/>创建保险库</button> : <IconButton className="lock-button" label="锁定保险库" disabled={locked || !!storageError} onClick={lock}><LockKeyhole size={17}/></IconButton>}
         </div>
+        {desktop && <div className="window-controls">
+          <IconButton label="最小化" onClick={() => desktop.window.minimize()}><Minus size={16}/></IconButton>
+          <IconButton label="最大化或还原" onClick={() => desktop.window.toggleMaximize()}><Square size={13}/></IconButton>
+          <IconButton label="关闭窗口" onClick={() => desktop.window.close()}><X size={17}/></IconButton>
+        </div>}
       </header>
     <div className="main-shell">
       <Wave paused={!motion || pageHidden}/>

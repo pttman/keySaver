@@ -33,22 +33,24 @@ A local, encrypted API key manager for developers. Organize named keys by servic
 
 ## 下载与使用
 
-从 [GitHub Releases](https://github.com/pttman/keySaver/releases/latest) 下载 `keySaver-dark.exe`，双击即可运行，无需安装 Node.js。
+[GitHub Releases](https://github.com/pttman/keySaver/releases/latest) 提供已发布的 Windows 版本。Tauri 版文件名为 `keySaver.exe`，v1.1.0 的 Electron 版为 `keySaver-dark.exe`。Tauri 版需安装 [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/)，无需安装 Node.js 或 Rust。
 
 首次启动为演示空间，示例密钥均为无效占位符。点击「创建我的保险库」，设置至少 8 位主密码，即可进入空白的个人保险库。先新建服务配置，再添加具名 API Key。
 
 ## 桌面版
 
-已与原 Electron 项目整合。可直接运行 `release/keySaver-dark.exe`，或在源码目录执行：
+Windows x64 桌面版使用 Tauri 2，界面由系统 WebView2 渲染。构建后双击 `release/tauri/keySaver.exe` 即可运行。旧版与新版使用同一个保险库，切换前请先关闭另一个版本。
+
+从源码构建需要 Node.js、Rust stable MSVC 工具链、Visual Studio C++ 生成工具和 Windows SDK。环境配置参见 [Tauri 开发准备](https://v2.tauri.app/start/prerequisites/)。
 
 ```powershell
-npm install
-npm start
+npm ci
+npm run dist
 ```
 
-打包 Windows 便携版：`npm run dist`。
+生成的 EXE 和 SHA256SUMS.txt 位于 `release/tauri/`。使用 `npm start` 可编译并启动。浏览器版仍可单独构建，桌面版内嵌的前端资源取自 `dist-tauri/`。
 
-桌面版将原生窗口按钮融入顶部导航，可拖动顶部空白处或双击最大化。点击「全部配置」「最近使用」或「回收站」切换范围。用 Ctrl + K 搜索，或按环境筛选、按名称和时间排序。工具栏中的卡片与列表按钮可切换布局，应用会记住上次的选择。窄屏自动改为单列。旧归档记录仍在全部配置中，原始元数据与密钥内容保留。
+桌面版将窗口按钮融入顶部导航，可拖动顶部空白处或双击最大化。点击「全部配置」「最近使用」或「回收站」切换范围。用 Ctrl + K 搜索，或按环境筛选、按名称和时间排序。工具栏中的卡片与列表按钮可切换布局，应用会记住上次的选择。窄屏自动改为单列。旧归档记录仍在全部配置中，原始元数据与密钥内容保留。
 
 应用采用荧光绿六边形钥匙孔标识。`public/brand-logo.png` 是深色背景适用的完整标识，`public/brand-mark.png` 是独立图标。安装 Pillow 后运行 `python scripts/prepare-icons.py` 可从独立图标生成 Windows 图标和浏览器 ICO。
 
@@ -87,7 +89,7 @@ npm run dev
 
 ## 存储与安全边界
 
-桌面与浏览器版均不需要后端，不调用服务商 API，不传输密钥，也不依赖外部字体或图片服务。使用 Web Crypto：AES-256-GCM，PBKDF2-SHA256 600,000 次迭代，随机 16 字节盐和每次加密更新的 12 字节 IV。主密码不被存储，加密密钥不可导出。桌面主进程负责原子写入、加密备份、旧文件解密和原生剪贴板操作，渲染进程不能直接访问文件系统。
+桌面与浏览器版均不需要后端，不调用服务商 API，不传输密钥，也不依赖外部字体或图片服务。使用 Web Crypto：AES-256-GCM，PBKDF2-SHA256 600,000 次迭代，随机 16 字节盐和每次加密更新的 12 字节 IV。主密码不被存储，加密密钥不可导出。Rust 桌面进程负责原子写入、加密备份、旧文件解密和原生剪贴板操作，渲染进程不能直接访问文件系统。
 
 浏览器版保险库以加密 JSON 存储在当前站点的 localStorage。必须使用 localhost 或 HTTPS，且浏览器需支持 Web Crypto、Clipboard API。不同浏览器、端口、域名分别存储数据，不支持自动跨设备同步。请固定使用同一地址，并定期导出备份。浏览器版导入会替换当前保险库，已有保险库需要勾选确认后才能替换。
 
@@ -113,8 +115,8 @@ npm run test:e2e
 
 构建输出为 `dist/`，可部署至静态站点（生产环境使用 HTTPS）。`preview` 地址为 http://127.0.0.1:4173 ，与开发环境的浏览器保险库相互独立，请通过加密备份迁移。
 
-测试覆盖密码解锁、认证加密与篡改检测、大数据加密、持久化、备份恢复、修改密码、密钥管理、搜索筛选、跨页面锁定、移动端布局、动画控制、Electron 实际运行、旧桌面库迁移、原生备份合并和剪贴板清理。桌面测试使用临时数据目录，不读写个人保险库。
+桌面测试先运行 Rust 文件写入测试，再用临时目录启动实际 EXE，验证旧库解锁、迁移备份、窗口控制、密钥管理、合并及重载。桌面测试跳过原生文件选择框。测试环境中可设置 `$env:KEYSAVER_TEST_CLIPBOARD = '1'` 验证 30 秒自动清理与退出清理，这项测试会改写系统剪贴板。
 
 ## 技术栈
 
-React 19 · Vite 6 · Electron 33 · Web Crypto · Lucide · Playwright
+React 19 · Vite 6 · Tauri 2 · Rust · WebView2 · Web Crypto · Lucide · Playwright

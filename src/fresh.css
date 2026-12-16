@@ -12,10 +12,14 @@
   border-bottom: 1px solid var(--line);
 }
 .desktop-app .topbar {
-  -webkit-app-region: drag;
-  padding-right: calc(100% - env(titlebar-area-width, 100%) + 16px);
+  user-select: none;
+  padding-right: 0;
+  gap: 24px;
 }
-.desktop-app button { -webkit-app-region: no-drag; }
+.window-controls { display: flex; height: 100%; }
+.window-controls .icon-button { height: 100%; width: 44px; border-radius: 0; }
+.window-controls .icon-button:last-child:hover { background: #bd3038; }
+
 .wordmark, .main-nav, .nav-item, .topbar-actions, .totals, .collection-title,
 .demo-label, .security-label, .toolbar, .search-field, .view-switch, .config-header,
 .key-label, .key-actions, .environment-label, .config-controls, .group-key-count {

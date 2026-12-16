@@ -1,6 +1,20 @@
-// The browser and desktop share the same encrypted envelope. Desktop writes
-// happen in the main process, with a compare-and-swap check and atomic backup.
-export const desktop = typeof window !== 'undefined' ? window.keySaverDesktop : null;
+// Keep browser storage independent. The native app only accepts local commands.
+const tauri = globalThis.window?.__TAURI__;
+async function invoke(command, args) {
+  try { return await tauri.core.invoke(command, args); }
+  catch (message) { throw new Error(String(message)); }
+}
+
+export const desktop = tauri ? {
+  readVault: () => invoke('read_vault'),
+  writeVault: data => invoke('write_vault', data),
+  decryptLegacy: data => invoke('decrypt_legacy', data),
+  copySecret: secret => invoke('copy_secret', { secret }),
+  openBackup: () => invoke('open_backup'),
+  exportBackup: text => invoke('export_backup', { text, date: new Date().toLocaleDateString('sv-SE') }),
+  window: tauri.window.getCurrentWindow(),
+} : null;
+
 let cached = null;
 let readError = null;
 

@@ -1,11 +1,11 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 
-export default defineConfig(({ command }) => ({
+export default defineConfig(({ command, mode }) => ({
   base: './',
   plugins: [react(), {
     name: 'production-content-policy',
-    transformIndexHtml: command === 'build' ? () => [{
+    transformIndexHtml: command === 'build' && mode !== 'tauri' ? () => [{
       tag: 'meta', injectTo: 'head',
       attrs: {
         'http-equiv': 'Content-Security-Policy',
